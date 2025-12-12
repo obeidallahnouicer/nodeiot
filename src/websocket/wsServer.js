@@ -4,6 +4,8 @@ const alertService = require('../services/alertService');
 const { decrypt } = require('../services/crypto');
 
 let wss;
+let mobileClient = null; // Track the mobile device connection
+let lastMobileHeartbeat = null;
 
 /**
  * Parse incoming WebSocket message (JSON or encrypted hex)
@@ -33,6 +35,7 @@ function initWebSocket(server) {
 
   wss.on('connection', (ws) => {
     console.log('New WebSocket connection');
+    ws.isMobile = false; // Flag to identify mobile client
 
     // Send initial data using unified envelope: { type, timestamp, payload }
     try {
@@ -54,9 +57,17 @@ function initWebSocket(server) {
       try {
         const data = parseMessage(message);
         if (data && data.type) {
-          console.log('WS received envelope type=', data.type);
+          console.log('📨 WS received envelope type=', data.type, 'payload:', JSON.stringify(data.payload).substring(0, 100));
           // Process incoming envelope from client
           if (data.type === 'location') {
+            // Mark this connection as the mobile device
+            if (!ws.isMobile) {
+              ws.isMobile = true;
+              mobileClient = ws;
+              console.log('✓✓✓ Mobile device identified and tracked!');
+            }
+            lastMobileHeartbeat = Date.now();
+            
             // Expect payload { lat, lng, speed, heading, timestamp }
             const locationPayload = {
               lat: data.payload.lat,
@@ -64,13 +75,21 @@ function initWebSocket(server) {
               speed: data.payload.speed || 0,
               heading: data.payload.heading || 0,
               timestamp: data.payload.timestamp || Date.now(),
-              deviceId: data.payload.deviceId || 'MOBILE-001'
+              deviceId: data.payload.deviceId || 'MOBILE-001',
+              accuracy: data.payload.accuracy || 0
             };
+            console.log('📍 Location received:', locationPayload.lat.toFixed(4), locationPayload.lng.toFixed(4), 'Speed:', locationPayload.speed.toFixed(1), 'km/h');
             locationService.updateLocation(locationPayload);
-            // Broadcast to dashboard with full envelope
-            const envelope = { type: 'location', timestamp: Date.now(), payload: locationPayload };
+            
+            // Broadcast to all clients (dashboards) with mobile connection status
+            const envelope = { 
+              type: 'location', 
+              timestamp: Date.now(), 
+              payload: locationPayload,
+              mobileConnected: true
+            };
             broadcast(envelope);
-            console.log('✓ Location broadcasted to', wss.clients.size, 'clients:', locationPayload.lat.toFixed(4), locationPayload.lng.toFixed(4), 'Speed:', locationPayload.speed);
+            console.log('📡 BROADCASTING location to', wss.clients.size, 'clients:', locationPayload.lat.toFixed(4), locationPayload.lng.toFixed(4), 'Speed:', locationPayload.speed.toFixed(1), 'km/h');
           } else if (data.type === 'alert') {
             alertService.addAlert(data.payload);
             broadcast({ type: 'alert', timestamp: Date.now(), payload: data.payload });
@@ -85,6 +104,12 @@ function initWebSocket(server) {
 
     ws.on('close', () => {
       console.log('WebSocket connection closed');
+      if (ws.isMobile) {
+        console.log('⚠ Mobile device disconnected');
+        mobileClient = null;
+        // Broadcast mobile disconnected status to all dashboards
+        broadcast({ type: 'mobileStatus', timestamp: Date.now(), payload: { connected: false } });
+      }
     });
   });
 
@@ -100,11 +125,34 @@ function initWebSocket(server) {
 
 function broadcast(data) {
   if (!wss) return;
+  let dashboardCount = 0;
+  let mobileCount = 0;
+  
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(JSON.stringify(data));
+      if (client.isMobile) {
+        mobileCount++;
+      } else {
+        dashboardCount++;
+      }
     }
+  }
+  
+  if (data.type === 'destination' || data.type === 'speedLimit') {
+    console.log(`📤 Broadcast ${data.type} to ${dashboardCount} dashboard(s) + ${mobileCount} mobile(s)`);
   }
 }
 
-module.exports = { initWebSocket, broadcast };
+function isMobileConnected() {
+  // Check if mobile client exists, is connected, and sent data recently (within 10 seconds)
+  if (!mobileClient || mobileClient.readyState !== WebSocket.OPEN) {
+    return false;
+  }
+  if (lastMobileHeartbeat && (Date.now() - lastMobileHeartbeat) > 10000) {
+    return false; // No data in 10 seconds = disconnected
+  }
+  return true;
+}
+
+module.exports = { initWebSocket, broadcast, isMobileConnected };

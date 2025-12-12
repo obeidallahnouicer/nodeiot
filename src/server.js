@@ -245,20 +245,4 @@ initWebSocket(server);
 setTimeout(() => {
   const locationService = require('./services/locationService');
   const alertService = require('./services/alertService');
-
-  // Mock encrypted data
-  const mockLocation = { lat: 37.7749, lng: -122.4194 };
-  const mockAlert = {
-    id: 'alert-' + Date.now(),
-    timestamp: new Date(),
-    speed: 85,
-    speedLimit: 50,
-    lat: 37.7749,
-    lng: -122.4194,
-    deviceId: 'DEVICE-001',
-    acknowledged: false
-  };
-
-  locationService.updateLocation(mockLocation);
-  alertService.addAlert(mockAlert);
-}, 10000);
+});

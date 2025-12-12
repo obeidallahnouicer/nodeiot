@@ -4,7 +4,7 @@ const locationService = require('../services/locationService');
 const alertService = require('../services/alertService');
 const sshClient = require('../services/sshClient');
 const { encrypt } = require('../services/crypto');
-const { broadcast } = require('../websocket/wsServer');
+const { broadcast, isMobileConnected } = require('../websocket/wsServer');
 
 // POST /send-destination
 router.post('/send-destination', (req, res) => {
@@ -55,6 +55,11 @@ router.get('/alerts', (req, res) => {
   res.json(alertService.getAllAlerts());
 });
 
+// GET /mobile-status - check if mobile device is connected
+router.get('/mobile-status', (req, res) => {
+  res.json({ connected: isMobileConnected() });
+});
+
 // POST /set-speed-limit
 router.post('/set-speed-limit', (req, res) => {
   const { speedLimit } = req.body;
@@ -62,12 +67,26 @@ router.post('/set-speed-limit', (req, res) => {
     return res.status(400).json({ error: 'speedLimit required' });
   }
   const envelope = { type: 'speedLimit', timestamp: Date.now(), payload: { speedLimit } };
+  
+  console.log('Setting speed limit:', speedLimit);
+  
+  // Broadcast to all WebSocket clients (including mobile app)
+  try {
+    broadcast(envelope);
+    console.log('✓ Speed limit broadcasted via WebSocket');
+  } catch (err) {
+    console.error('WebSocket broadcast error:', err);
+  }
+  
+  // Also send via SSH if configured
   try {
     sshClient.sendData(envelope);
-    res.json({ success: true });
+    console.log('✓ Speed limit sent via SSH');
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    console.log('SSH send skipped:', error.message);
   }
+  
+  res.json({ success: true });
 });
 
 module.exports = router;
