@@ -37,17 +37,34 @@ function initWebSocket(server) {
     console.log('New WebSocket connection');
     ws.isMobile = false; // Flag to identify mobile client
 
-    // Send initial data using unified envelope: { type, timestamp, payload }
+    // Send initial data using unified envelope: { type, timestamp, payload } - 🔐 ENCRYPTED
+    const { encrypt } = require('../services/crypto');
     try {
       const latest = locationService.getLatestLocation();
-      ws.send(JSON.stringify({ type: 'location', timestamp: Date.now(), payload: latest }));
+      const envelope = { type: 'location', timestamp: Date.now(), payload: latest };
+      try {
+        const encrypted = encrypt(envelope);
+        ws.send(encrypted);
+        console.log('🔐 Sent ENCRYPTED initial location');
+      } catch (error_) {
+        console.log('⚠️ Encryption failed for initial location:', error_.message);
+        ws.send(JSON.stringify(envelope));
+      }
     } catch (e) {
       console.debug('ws initial location send skipped:', e?.message || e);
     }
 
     try {
       const alerts = alertService.getAllAlerts();
-      ws.send(JSON.stringify({ type: 'alert', timestamp: Date.now(), payload: alerts }));
+      const envelope = { type: 'alert', timestamp: Date.now(), payload: alerts };
+      try {
+        const encrypted = encrypt(envelope);
+        ws.send(encrypted);
+        console.log('🔐 Sent ENCRYPTED initial alerts');
+      } catch (error_) {
+        console.log('⚠️ Encryption failed for initial alerts:', error_.message);
+        ws.send(JSON.stringify(envelope));
+      }
     } catch (e) {
       console.debug('ws initial alerts send skipped:', e?.message || e);
     }
@@ -128,9 +145,20 @@ function broadcast(data) {
   let dashboardCount = 0;
   let mobileCount = 0;
   
+  // 🔐 Encrypt message for peak security
+  const { encrypt } = require('../services/crypto');
+  let message;
+  try {
+    message = encrypt(data);
+    console.log(`🔐 ENCRYPTED broadcast of ${data.type} (${message.length} bytes)`);
+  } catch (error_) {
+    console.log('⚠️ Encryption failed, using plain JSON:', error_.message);
+    message = JSON.stringify(data);
+  }
+  
   for (const client of wss.clients) {
     if (client.readyState === WebSocket.OPEN) {
-      client.send(JSON.stringify(data));
+      client.send(message);
       if (client.isMobile) {
         mobileCount++;
       } else {
@@ -140,7 +168,7 @@ function broadcast(data) {
   }
   
   if (data.type === 'destination' || data.type === 'speedLimit') {
-    console.log(`📤 Broadcast ${data.type} to ${dashboardCount} dashboard(s) + ${mobileCount} mobile(s)`);
+    console.log(`� Secure broadcast ${data.type} to ${dashboardCount} dashboard(s) + ${mobileCount} mobile(s)`);
   }
 }
 

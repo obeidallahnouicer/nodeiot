@@ -9,38 +9,40 @@ class SSHClient {
   reconnectInterval = 5000; // 5 seconds
 
   constructor() {
-    if (process.env.SSH_HOST && process.env.SSH_HOST !== 'localhost') {
+    if (process.env.SSH_HOST) {
+      console.log('🔐 SSH client initializing...');
       this.initConnection();
     } else {
-      console.log('SSH connection skipped (demo mode)');
+      console.log('⚠️  SSH disabled - set SSH_HOST to enable');
     }
   }
 
   initConnection() {
     this.conn = new Client();
     this.conn.on('ready', () => {
-      console.log('SSH connection established');
+      console.log('✅ SSH connection established successfully');
       this.isConnected = true;
       // Here you might set up channels or listeners for receiving data
       // For simplicity, assuming the mobile app sends data via a channel or exec
     });
 
     this.conn.on('error', (err) => {
-      console.error('SSH connection error:', err.message);
+      console.error('❌ SSH connection error:', err.message);
       this.isConnected = false;
-      this.reconnect();
+      // Don't reconnect on error for localhost testing (avoids spam)
+      if (process.env.SSH_HOST !== 'localhost' && process.env.SSH_HOST !== '127.0.0.1') {
+        this.reconnect();
+      }
     });
 
     this.conn.on('end', () => {
-      console.log('SSH connection ended');
+      console.log('⚠️  SSH connection ended');
       this.isConnected = false;
-      this.reconnect();
     });
 
     this.conn.on('close', () => {
-      console.log('SSH connection closed');
+      console.log('⚠️  SSH connection closed');
       this.isConnected = false;
-      this.reconnect();
     });
 
     this.connect();
@@ -49,16 +51,26 @@ class SSHClient {
   connect() {
     const privateKeyPath = process.env.SSH_PRIVATE_KEY_PATH;
     if (!privateKeyPath) {
-      throw new Error('SSH_PRIVATE_KEY_PATH not set in environment');
+      console.error('❌ SSH_PRIVATE_KEY_PATH not set in environment');
+      return;
     }
-    const privateKey = fs.readFileSync(path.resolve(privateKeyPath));
-
-    this.conn.connect({
-      host: process.env.SSH_HOST,
-      port: process.env.SSH_PORT ? Number(process.env.SSH_PORT) : undefined,
-      username: process.env.SSH_USERNAME,
-      privateKey: privateKey,
-    });
+    
+    try {
+      const privateKey = fs.readFileSync(path.resolve(privateKeyPath));
+      const sshConfig = {
+        host: process.env.SSH_HOST,
+        port: process.env.SSH_PORT ? Number(process.env.SSH_PORT) : 22,
+        username: process.env.SSH_USERNAME || 'root',
+        privateKey: privateKey,
+        readyTimeout: 10000, // 10 seconds timeout
+      };
+      
+      console.log(`🔌 Connecting to SSH: ${sshConfig.username}@${sshConfig.host}:${sshConfig.port}`);
+      this.conn.connect(sshConfig);
+    } catch (error) {
+      console.error('❌ SSH connection failed:', error.message);
+      this.isConnected = false;
+    }
   }
 
   reconnect() {
@@ -72,7 +84,7 @@ class SSHClient {
 
   sendData(data) {
     if (!this.isConnected) {
-      console.log('SSH not connected, data not sent:', data);
+      console.log('⚠️  SSH not connected, skipping SSH send');
       return;
     }
 
@@ -86,9 +98,15 @@ class SSHClient {
 
     // Send the (encrypted) payload over SSH. Implementation may vary; using exec for demo.
     this.conn.exec(`echo '${payloadToSend}'`, (err, stream) => {
-      if (err) throw err;
+      if (err) {
+        console.error('❌ SSH exec error:', err.message);
+        return;
+      }
       stream.on('close', () => {
-        console.log('Data sent via SSH');
+        console.log('✅ Data sent via SSH tunnel (encrypted)');
+      });
+      stream.on('data', (data) => {
+        console.log('📥 SSH response:', data.toString());
       });
     });
   }
