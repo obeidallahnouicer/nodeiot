@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const cors = require('cors');
 const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
 const { initWebSocket } = require('./websocket/wsServer');
@@ -7,6 +8,12 @@ const routes = require('./routes/index');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Enable CORS for development (allows requests from React dev server at localhost:8080)
+app.use(cors({
+  origin: ['http://localhost:8080', 'http://localhost:3000'], // Allow React dev server and potential production port
+  credentials: true
+}));
 
 // Swagger definition
 const swaggerDefinition = {
@@ -238,11 +245,19 @@ initWebSocket(server);
 setTimeout(() => {
   const locationService = require('./services/locationService');
   const alertService = require('./services/alertService');
-  const { decrypt } = require('./services/crypto');
 
   // Mock encrypted data
   const mockLocation = { lat: 37.7749, lng: -122.4194 };
-  const mockAlert = { message: 'Speed alert', timestamp: new Date() };
+  const mockAlert = {
+    id: 'alert-' + Date.now(),
+    timestamp: new Date(),
+    speed: 85,
+    speedLimit: 50,
+    lat: 37.7749,
+    lng: -122.4194,
+    deviceId: 'DEVICE-001',
+    acknowledged: false
+  };
 
   locationService.updateLocation(mockLocation);
   alertService.addAlert(mockAlert);

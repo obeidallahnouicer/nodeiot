@@ -1,13 +1,14 @@
 const { Client } = require('ssh2');
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const { encrypt, decrypt } = require('./crypto');
 
 class SSHClient {
+  conn = null;
+  isConnected = false;
+  reconnectInterval = 5000; // 5 seconds
+
   constructor() {
-    this.conn = null;
-    this.isConnected = false;
-    this.reconnectInterval = 5000; // 5 seconds
     if (process.env.SSH_HOST && process.env.SSH_HOST !== 'localhost') {
       this.initConnection();
     } else {
@@ -47,11 +48,14 @@ class SSHClient {
 
   connect() {
     const privateKeyPath = process.env.SSH_PRIVATE_KEY_PATH;
+    if (!privateKeyPath) {
+      throw new Error('SSH_PRIVATE_KEY_PATH not set in environment');
+    }
     const privateKey = fs.readFileSync(path.resolve(privateKeyPath));
 
     this.conn.connect({
       host: process.env.SSH_HOST,
-      port: process.env.SSH_PORT,
+      port: process.env.SSH_PORT ? Number(process.env.SSH_PORT) : undefined,
       username: process.env.SSH_USERNAME,
       privateKey: privateKey,
     });
@@ -71,10 +75,17 @@ class SSHClient {
       console.log('SSH not connected, data not sent:', data);
       return;
     }
-    const encryptedData = encrypt(data);
-    // Assuming sending via exec or a channel. For demo, using exec to echo or something.
-    // In real scenario, you might have a persistent channel.
-    this.conn.exec(`echo '${encryptedData}'`, (err, stream) => {
+
+    // If data is already a string, assume it's encrypted ciphertext (hex) and send as-is.
+    let payloadToSend;
+    if (typeof data === 'string') {
+      payloadToSend = data;
+    } else {
+      payloadToSend = encrypt(data);
+    }
+
+    // Send the (encrypted) payload over SSH. Implementation may vary; using exec for demo.
+    this.conn.exec(`echo '${payloadToSend}'`, (err, stream) => {
       if (err) throw err;
       stream.on('close', () => {
         console.log('Data sent via SSH');

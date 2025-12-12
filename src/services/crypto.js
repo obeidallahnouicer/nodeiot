@@ -1,6 +1,11 @@
-const crypto = require('crypto');
+const crypto = require('node:crypto');
 
 const algorithm = 'aes-256-cbc';
+
+if (!process.env.ENCRYPTION_KEY || !process.env.ENCRYPTION_IV) {
+  throw new Error('ENCRYPTION_KEY and ENCRYPTION_IV must be set in environment (hex strings)');
+}
+
 const key = Buffer.from(process.env.ENCRYPTION_KEY, 'hex');
 const iv = Buffer.from(process.env.ENCRYPTION_IV, 'hex');
 
