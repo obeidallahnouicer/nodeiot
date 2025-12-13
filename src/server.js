@@ -9,9 +9,9 @@ const routes = require('./routes/index');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Enable CORS for development (allows requests from React dev server at localhost:8080)
+// Enable CORS for development (allows requests from any origin on local network)
 app.use(cors({
-  origin: ['http://localhost:8080', 'http://localhost:3000'], // Allow React dev server and potential production port
+  origin: true, // Allow all origins for development
   credentials: true
 }));
 

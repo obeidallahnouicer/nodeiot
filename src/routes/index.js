@@ -55,6 +55,19 @@ router.get('/alerts', (req, res) => {
   res.json(alertService.getAllAlerts());
 });
 
+// POST /alerts/:id/acknowledge
+router.post('/alerts/:id/acknowledge', (req, res) => {
+  const { id } = req.params;
+  const success = alertService.acknowledgeAlert(id);
+  
+  if (success) {
+    console.log(`✓ Alert acknowledged: ${id}`);
+    res.json({ success: true });
+  } else {
+    res.status(404).json({ error: 'Alert not found' });
+  }
+});
+
 // GET /mobile-status - check if mobile device is connected
 router.get('/mobile-status', (req, res) => {
   res.json({ connected: isMobileConnected() });
